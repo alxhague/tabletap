@@ -358,7 +358,7 @@ function applyWay(id,save){
         <li><b>Watch the odds.</b><span>The number in the middle is the chance the next tap busts. It starts tiny and climbs with every tap, at a different pace each round.</span></li>
         <li><b>Bank or bust.</b><span>Bust and you get zero for the round and sit out the rest of it while everyone else keeps going.</span></li>
         <li><b>Bonus taps.</b><span>Now and then a tag drops in with a number on it: the next tap is worth that many points instead of one. Same bust odds as any other tap.</span></li>
-        <li><b>Win the round.</b><span>Each round opens with a prize on screen. Whoever banks the most taps that round takes it on top. Tie for the lead and you each get it.</span></li>
+        <li><b>Win the round.</b><span>Each round opens with a prize on screen. Whoever banks the most points that round takes it on top. Tie for the lead and nobody gets it.</span></li>
         <li><b>Quiet ends it.</b><span>If nobody taps for 5 seconds, a 3-2-1 runs. Tap to keep going, or let it finish and everyone banks.</span></li>
         <li><b>Win.</b><span>Most points after 10 rounds.</span></li>
       </ol>
@@ -394,10 +394,12 @@ const GOAD_VALUES=[2,3,3,4,4,5]; // what a bonus tap can be worth: never more th
 const BURST='<svg class="burst" viewBox="-50 -50 100 100" aria-hidden="true"><polygon points="'+Array.from({length:32},(_,i)=>{const r=i%2?41.5:50,a=i*Math.PI/16;return (r*Math.cos(a)).toFixed(1)+','+(r*Math.sin(a)).toFixed(1)}).join(' ')+'"/></svg>';
 
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
-// what each player takes from the round in progress. Free For All adds the round prize for the top score (a tie: each takes it)
+// what each player takes from the round in progress. Free For All adds the round prize for the top score, but only
+// when one player holds it alone: tie for the lead and nobody takes it
 function roundPoints(){
   const ffa=S.mode==='ffa', pts=z=>z.bust||z.sat?0:(ffa?z.taps+z.bonus:1), best=ffa?Math.max(0,...S.zones.map(pts)):0;
-  return S.zones.map(z=>{const top=best>0&&pts(z)===best;return {z,pts:pts(z),top,prize:top?S.prize||0:0}});
+  const solo=best>0&&S.zones.filter(z=>pts(z)===best).length===1;
+  return S.zones.map(z=>({z,pts:pts(z),prize:solo&&pts(z)===best?S.prize||0:0}));
 }
 const cx=()=>stage.clientWidth/2, cy=()=>stage.clientHeight/2;
 const active=()=>S.zones.filter(z=>!z.sat);
@@ -556,13 +558,14 @@ function renderHub(){
     // between rounds: the table's pair turned inside out. running totals, very large; this round's gain (or the bust) rides along small. ordered by total.
     const rows=roundPoints().map(r=>({...r,total:r.z.score+r.pts+r.prize}))
       .sort((a,b)=>(b.total-a.total)||(b.pts-a.pts));
+    const lead=Math.max(0,...rows.map(r=>r.pts)), tied=ffa&&lead>0&&rows.filter(r=>r.pts===lead).length>1;
     setHub(`<div class="col">
       <div class="eyebrow">Round ${S.round} of ${MAX_ROUNDS}</div>
       <div class="board" style="--n:${rows.length}">${rows.map(({z,pts,total,prize})=>`<div class="rowb"${ffa?'':` data-id="${z.id}"`}>
         <span class="chip" style="--d:${P(z).bg};--on:${P(z).ink}">${handSVG(z.ci)}</span><span class="name">${P(z).name}</span>
         <span class="gain${z.bust?' b':''}${prize?' t':''}">${z.bust?'Bust':`<i>+${pts}</i>`+(prize?`<b class="top">Top +${prize}</b>`:'')}</span>
         <span class="total">${total}</span></div>`).join('')}</div>
-      ${ffa?'':'<div class="line">Tap a name to flip anyone who showed zero fingers.</div>'}
+      ${ffa?(tied?`<div class="line">Tie for the top score. Nobody takes the +${S.prize}.</div>`:''):'<div class="line">Tap a name to flip anyone who showed zero fingers.</div>'}
       <button id="next">${S.round>=MAX_ROUNDS?'Final scores':'Next round'}</button>
     </div>`,{key:'result',ground:'var(--t-fg)',fg:'var(--t-ground)'});
   }else if(S.phase==='final'){
