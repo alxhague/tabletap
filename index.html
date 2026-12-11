@@ -88,6 +88,12 @@ body{margin:0;background:var(--t-ground);color:var(--fg);font-family:var(--text)
 @keyframes bump{from{transform:scale(1.08)}}
 .readout.enter{animation:enter .5s var(--spring) both}
 @keyframes enter{from{transform:scale(.55);opacity:0}}
+/* falling odds (a setting): the number ticks down in place, easing smaller as it goes, and an arrow sinks under the % sign */
+.readout.falling{transition:font-size .2s linear}
+.readout i{position:relative}
+.readout .arrow{position:absolute;left:50%;top:1.1em;width:.9em;height:.9em;margin-left:-.45em;fill:none;stroke:currentColor;stroke-width:4.4;stroke-linecap:round;stroke-linejoin:round;
+  animation:sink .75s cubic-bezier(.45,0,.85,.5) infinite}
+@keyframes sink{0%{transform:translateY(-34%);opacity:0}30%,70%{opacity:1}100%{transform:translateY(34%);opacity:0}}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;min-height:52px}
 
 /* pills: the type colour as a solid, or as a tint of itself */
@@ -332,9 +338,10 @@ function applyWay(id,save){
       <div class="group">
         <div class="eyebrow">Game mode</div>
         <div class="opts">
-          <button class="opt" id="m-ffa"><span class="t">Free For All</span><span class="d">Anyone taps any time. Every tap can bust, and the odds only go up. Stop tapping to end the round.</span></button>
+          <button class="opt" id="m-ffa"><span class="t">Free For All</span><span class="d">Anyone taps any time. Every tap can bust, and the odds climb as you go. Stop tapping to end the round.</span></button>
           <button class="opt" id="m-hands"><span class="t">Throw Hands</span><span class="d">3-2-1, show fingers, count up in order. Cross the bust line and the odds climb.</span></button>
         </div>
+        <p class="hint" id="modeNote" hidden>The new mode starts with the next round.</p>
       </div>
       <div class="group" id="bustGroup">
         <div class="eyebrow">On a bust</div>
@@ -343,7 +350,13 @@ function applyWay(id,save){
           <button class="opt" id="b-end"><span class="t">Round ends</span><span class="d">One bust and everyone banks what they have.</span></button>
         </div>
       </div>
-      <p class="hint" id="modeNote"></p>
+      <div class="group" id="fallGroup">
+        <div class="eyebrow">Falling odds</div>
+        <div class="opts">
+          <button class="opt" id="f-off"><span class="t">Off</span><span class="d">The odds only ever go up.</span></button>
+          <button class="opt" id="f-on"><span class="t">On</span><span class="d">Now and then, when the table goes quiet, the bust chance starts to fall. It keeps falling until someone taps, then climbs again from there.</span></button>
+        </div>
+      </div>
       <button id="closeSettings">Done</button>
     </div>
   </div>
@@ -362,7 +375,7 @@ function applyWay(id,save){
         <li><b>Quiet ends it.</b><span>If nobody taps for 5 seconds, a 3-2-1 runs. Tap to keep going, or let it finish and everyone banks.</span></li>
         <li><b>Win.</b><span>Most points after 10 rounds.</span></li>
       </ol>
-      <p class="hint">Settings can make a bust end the round for everyone instead.</p>
+      <p class="hint">Settings can make a bust end the round for everyone instead. They can also switch on falling odds: now and then, when the table goes quiet, the number starts to drop, and keeps dropping until someone taps.</p>
       <div class="group">
         <div class="eyebrow">Throw Hands</div>
         <p class="hint">A second way to play. Pick it in settings.</p>
@@ -384,12 +397,17 @@ function applyWay(id,save){
 const R=105; // tap hit radius px, wider than the disc so a slightly-off finger still counts
 const MAX_ROUNDS=10;
 const stage=document.getElementById('stage'), hub=document.getElementById('hub'), corner=document.getElementById('corner');
-const S={phase:'lobby',mode:'ffa',bustEnds:false,zones:[],round:0,count:0,low:0,high:0,bust:0,width:0,timer:null,idle:null,ending:false,base:0,step:0};
+const S={phase:'lobby',mode:'ffa',bustEnds:false,falls:false,cool:0,fallen:0,zones:[],round:0,count:0,low:0,high:0,bust:0,width:0,timer:null,idle:null,ending:false,base:0,step:0};
 let sheetKey='';
 const IDLE_MS=5000; // free-for-all: silence this long starts the end-of-round countdown
 const GOAD_MS=3800, GOAD_P=0.8, GOAD_MAX=6, GOAD_HOLD=3200; // free-for-all: the bonus is a goad for a table that has gone quiet and is about to let
 // the round run out. It shows late in the silence (GOAD_MS of IDLE_MS), at most GOAD_MAX per round, and holds the countdown off for GOAD_HOLD
 const GOAD_VALUES=[2,3,3,4,4,5]; // what a bonus tap can be worth: never more than 5
+// falling odds (a setting, off by default): the other dare for a table that has gone quiet. Sometimes, FALL_MS into a silence,
+// the bust chance starts to fall and keeps falling until someone taps; the next taps climb again from wherever it got to.
+const FALL_MS=3000, FALL_P=0.35, FALL_MAX=2, FALL_HOLD=3500; // when in the silence, how likely, how many a round, and how long it holds the countdown off
+const FALL_FROM=0.02, FALL_HALF=3000, FALL_TICK=200;         // only from 2% up (below that there is nothing to see); halves every 3 s, repainted five times a second
+const FALL_ARROW='<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v16M5 13l7 7 7-7"/></svg>';
 // the bonus sticker's shape: a 16-point price burst
 const BURST='<svg class="burst" viewBox="-50 -50 100 100" aria-hidden="true"><polygon points="'+Array.from({length:32},(_,i)=>{const r=i%2?41.5:50,a=i*Math.PI/16;return (r*Math.cos(a)).toFixed(1)+','+(r*Math.sin(a)).toFixed(1)}).join(' ')+'"/></svg>';
 
@@ -414,13 +432,14 @@ function dealRange(){
 }
 // free-for-all: no safe zone, just a ramp that starts low; the ramp's start and steepness change every round
 const KNEE=0.05, CREEP=1; // free-for-all: same step below and above 5% (CREEP<1 would slow the early climb)
-function dealRamp(){S.low=1;S.bust=0;S.base=rnd(1,5)/1000;S.step=rnd(1,5)/1000} // 0.1–0.5% start; full step +0.1–0.5 pt per tap
+function dealRamp(){S.low=1;S.bust=0;S.base=rnd(1,5)/1000;S.step=rnd(1,5)/1000;S.cool=0;S.fallen=0} // 0.1–0.5% start; full step +0.1–0.5 pt per tap
 function ffaChance(c){
   const k=c-1, creep=S.step*CREEP, toKnee=Math.max(0,Math.ceil((KNEE-S.base)/creep));
   return k<=toKnee?S.base+creep*k:KNEE+S.step*(k-toKnee);
 }
 // odds that the tap bringing the count to c busts: hands mode is 0 below N then rising; free-for-all creeps then climbs. Never certain.
-const bustChance=c=>Math.min(CAP_P,S.mode==='ffa'?ffaChance(c):(c<S.low?0:BASE_P+STEP_P*(c-S.low)));
+// S.cool is what falling odds have taken off the ramp this round: the whole climb from here on sits that much lower, never below the round's opening chance
+const bustChance=c=>Math.min(CAP_P,S.mode==='ffa'?Math.max(S.base,ffaChance(c)-S.cool):(c<S.low?0:BASE_P+STEP_P*(c-S.low)));
 const pctNum=c=>{const p=bustChance(c)*100;return p<10?p.toFixed(p<1?2:1).replace(/\.?0+$/,''):String(Math.round(p))};
 const pct=c=>pctNum(c)+'%';
 // the middle number swells from small to extra large as the odds climb toward 10%
@@ -592,9 +611,10 @@ function render(keep){
 
 /* ---------- flow ---------- */
 function startRound(){
+  if(S.nextMode)S.mode=S.nextMode; // a mode picked in settings during the last round starts here
   S.round++;S.count=0;
   for(const z of S.zones){z.taps=0;z.bonus=0;z.went=false;z.bust=false}
-  clearTimeout(S.timer);clearTimeout(S.idle);S.ending=false;clearGoad();S.goads=0;
+  clearTimeout(S.timer);clearTimeout(S.idle);S.ending=false;clearGoad();stopFall();S.goads=0;
   if(S.mode==='ffa'){dealRamp();S.prize=rnd(3,6);countIn();return}
   dealRange();preRoll();
 }
@@ -628,17 +648,26 @@ function placeCapsule(el){
   el.classList.add('mid');
   el.style.top=Math.max(8,hub.getBoundingClientRect().top-stage.getBoundingClientRect().top-el.offsetHeight-14)+'px';
 }
-/* free-for-all idle clock: quiet for IDLE_MS → 3-2-1 → round over. Any tap cancels it. */
+/* free-for-all idle clock: quiet for IDLE_MS → 3-2-1 → round over. Any tap cancels it. On the way there the table may be dared
+   to keep going: a bonus on the next tap, and (if switched on) odds that start to fall. A fall runs on through the 3-2-1. */
 function armIdle(){
-  clearTimeout(S.idle);clearTimeout(S.goadT);
+  clearTimeout(S.idle);clearTimeout(S.goadT);stopFall();
+  const daring=()=>S.phase==='tap'&&!S.ending&&S.zones.filter(z=>!z.sat&&!z.bust).length>=2; // no dare for the last player standing
+  // a dare buys itself time to work: the round-ending countdown starts no sooner than ms from now
+  let endAt=performance.now()+IDLE_MS;
+  const hold=ms=>{const at=performance.now()+ms;if(at>endAt){endAt=at;clearTimeout(S.idle);S.idle=setTimeout(ending,ms)}};
+  if(S.falls&&S.fallen<FALL_MAX)S.fallT=setTimeout(()=>{
+    if(!daring()||bustChance(S.count+1)<FALL_FROM||Math.random()>FALL_P)return;
+    S.fallen++;startFall();hold(FALL_HOLD);
+  },FALL_MS);
   if(S.goads<GOAD_MAX&&!S.goad)S.goadT=setTimeout(()=>{
-    if(S.phase!=='tap'||S.ending||S.zones.filter(z=>!z.sat&&!z.bust).length<2||Math.random()>GOAD_P)return; // no dare for the last player standing
+    if(!daring()||Math.random()>GOAD_P)return;
     S.goad=GOAD_VALUES[Math.floor(Math.random()*GOAD_VALUES.length)];S.goads++;
     const g=document.createElement('div');g.id='goad';g.className='capsule';
     g.innerHTML=`${BURST}<div class="big">+${S.goad}</div><div class="lbl">Next tap</div>`;
     placeCapsule(g);
     if(navigator.vibrate)navigator.vibrate([20,40,20]);
-    clearTimeout(S.idle);S.idle=setTimeout(ending,GOAD_HOLD); // give the dare time to work before the round starts ending
+    hold(GOAD_HOLD);
   },GOAD_MS);
   const ending=()=>{
     clearGoad();
@@ -656,6 +685,32 @@ function armIdle(){
   S.idle=setTimeout(ending,IDLE_MS);
 }
 function cancelEnding(){S.ending=false;clearTimeout(S.timer);document.getElementById('count')?.remove()}
+// the middle number repainted in place while its odds fall: no re-render, so nothing restarts its entrance five times a second
+function paintOdds(){
+  const el=hub.querySelector('.readout');if(!el||S.phase!=='tap'||S.mode!=='ffa')return;
+  el.firstChild.nodeValue=pctNum(S.count+1);
+  el.style.setProperty('--s',swell(S.count+1).toFixed(3));
+  if(S.fall&&!el.querySelector('.arrow')){el.classList.add('falling');el.querySelector('i')?.insertAdjacentHTML('beforeend',FALL_ARROW)} // also after a resize redrew the middle
+}
+function startFall(){
+  const k=Math.pow(.5,FALL_TICK/FALL_HALF);
+  clearInterval(S.fall);
+  S.fall=setInterval(()=>{
+    if(S.phase!=='tap'||S.paused){stopFall();return}
+    const cur=bustChance(S.count+1), next=Math.max(S.base,cur*k);
+    S.cool+=cur-next;
+    paintOdds();
+    if(next<=S.base)stopFall(); // all the way back to where the round opened: nothing left to take off
+  },FALL_TICK);
+  paintOdds();
+  if(navigator.vibrate)navigator.vibrate(20);
+}
+// stops a fall that is running or still to come. What has already come off the odds stays off for the round
+function stopFall(){
+  clearTimeout(S.fallT);clearInterval(S.fall);S.fall=null;
+  const el=hub.querySelector('.readout.falling');
+  if(el){el.classList.remove('falling');el.querySelector('.arrow')?.remove()}
+}
 function clearGoad(){S.goad=0;clearTimeout(S.goadT);document.getElementById('goad')?.remove()}
 function tap(z){
   if(S.phase!=='tap'||z.sat||z.bust)return;
@@ -672,7 +727,7 @@ function tap(z){
     if(S.mode!=='ffa')for(const o of S.zones)if(!o.sat&&!o.went){o.bust=true;o.hitAt=z.hitAt} // hands: everyone still to go busts too
     if(navigator.vibrate)navigator.vibrate([80,40,160,40,300]);
     clearGoad();
-    if(endsRound){clearTimeout(S.idle);S.phase='boom';render();explode(z,()=>{S.phase='result';render()});return}
+    if(endsRound){clearTimeout(S.idle);stopFall();S.phase='boom';render();explode(z,()=>{S.phase='result';render()});return}
     render();explode(z,null,true);armIdle();return; // knockout: quick flash, the table keeps tapping right through it
   }
   if(navigator.vibrate)navigator.vibrate(12);
@@ -687,13 +742,13 @@ function tap(z){
       f.addEventListener('animationend',()=>f.remove())}
   }
 }
-function endRound(){clearTimeout(S.idle);clearTimeout(S.timer);S.ending=false;clearGoad();S.phase='result';render()}
+function endRound(){clearTimeout(S.idle);clearTimeout(S.timer);S.ending=false;clearGoad();stopFall();S.phase='result';render()}
 
 /* ---------- pause ---------- */
 const pauseEl=document.getElementById('pause'), pauseBtn=document.getElementById('pauseBtn');
 function pauseGame(){
   if(!['range','count','tap','result'].includes(S.phase))return;
-  clearTimeout(S.timer);clearTimeout(S.idle);cancelEnding();clearGoad();
+  clearTimeout(S.timer);clearTimeout(S.idle);cancelEnding();clearGoad();stopFall();
   document.getElementById('count')?.remove();
   S.paused=S.phase;pauseEl.hidden=false;
 }
@@ -722,12 +777,15 @@ const settingsEl=document.getElementById('settings');
 function renderSettings(){
   document.getElementById('ways').innerHTML=WAYS.map(w=>`<button class="way${w===WAY?' on':''}" data-way="${w.id}" aria-pressed="${w===WAY}" style="--g:${w.table[0]};--f:${w.table[1]}">
     <span class="wn">${w.name}</span><span class="dots">${w.players.slice(0,5).map(p=>`<i style="background:${p[1]}"></i>`).join('')}</span></button>`).join('');
-  document.getElementById('m-ffa').classList.toggle('on',S.mode==='ffa');
-  document.getElementById('m-hands').classList.toggle('on',S.mode==='hands');
+  const mode=S.nextMode||S.mode; // what is picked, which mid-game can be one round ahead of what is in play
+  document.getElementById('m-ffa').classList.toggle('on',mode==='ffa');
+  document.getElementById('m-hands').classList.toggle('on',mode==='hands');
   document.getElementById('b-knock').classList.toggle('on',!S.bustEnds);
   document.getElementById('b-end').classList.toggle('on',S.bustEnds);
-  document.getElementById('bustGroup').hidden=S.mode!=='ffa';
-  document.getElementById('modeNote').textContent=S.phase==='lobby'||S.phase==='final'?'':'Takes effect from the next round.';
+  document.getElementById('f-off').classList.toggle('on',!S.falls);
+  document.getElementById('f-on').classList.toggle('on',S.falls);
+  document.getElementById('bustGroup').hidden=document.getElementById('fallGroup').hidden=mode!=='ffa';
+  document.getElementById('modeNote').hidden=mode===S.mode||S.phase==='final';
 }
 function openSettings(){if(['range','count','tap'].includes(S.phase))pauseGame();renderSettings();settingsEl.scrollTop=0;settingsEl.hidden=false}
 function closeSettings(){settingsEl.hidden=true;if(S.phase==='lobby')render()}
@@ -737,10 +795,15 @@ document.getElementById('ways').addEventListener('click',e=>{
   const b=e.target.closest('[data-way]');if(!b)return;
   applyWay(b.dataset.way,true);renderSettings();render(true); // colours change at once, mid-game included; seats keep their order
 });
-document.getElementById('m-ffa').addEventListener('click',()=>{S.mode='ffa';renderSettings()});
-document.getElementById('m-hands').addEventListener('click',()=>{S.mode='hands';renderSettings()});
+// the mode in play never changes under a round (its odds and scoring belong to the mode it started in): away from the
+// lobby a new choice waits for the next round, or the next game, to start
+const setMode=m=>{S.nextMode=m;if(S.phase==='lobby')S.mode=m;renderSettings()};
+document.getElementById('m-ffa').addEventListener('click',()=>setMode('ffa'));
+document.getElementById('m-hands').addEventListener('click',()=>setMode('hands'));
 document.getElementById('b-knock').addEventListener('click',()=>{S.bustEnds=false;renderSettings()});
 document.getElementById('b-end').addEventListener('click',()=>{S.bustEnds=true;renderSettings()});
+document.getElementById('f-off').addEventListener('click',()=>{S.falls=false;renderSettings()});
+document.getElementById('f-on').addEventListener('click',()=>{S.falls=true;renderSettings()});
 
 /* ---------- rules ---------- */
 const rules=document.getElementById('rules');
@@ -791,7 +854,7 @@ function nextRound(){
   if(S.round>=MAX_ROUNDS){S.phase='final';render();return}
   startRound();
 }
-function resetGame(){clearTimeout(S.timer);clearTimeout(S.idle);clearGoad();S.ending=false;S.paused=null;S.zones=[];S.round=0;S.count=0;S.bust=0;S.phase='lobby';render()}
+function resetGame(){if(S.nextMode)S.mode=S.nextMode;clearTimeout(S.timer);clearTimeout(S.idle);clearGoad();stopFall();S.ending=false;S.paused=null;S.zones=[];S.round=0;S.count=0;S.bust=0;S.phase='lobby';render()}
 
 /* ---------- input ---------- */
 stage.addEventListener('pointerdown',e=>{
