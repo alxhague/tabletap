@@ -440,7 +440,8 @@ function ffaChance(c){
 // odds that the tap bringing the count to c busts: hands mode is 0 below N then rising; free-for-all creeps then climbs. Never certain.
 // S.cool is what falling odds have taken off the ramp this round: the whole climb from here on sits that much lower, never below the round's opening chance
 const bustChance=c=>Math.min(CAP_P,S.mode==='ffa'?Math.max(S.base,ffaChance(c)-S.cool):(c<S.low?0:BASE_P+STEP_P*(c-S.low)));
-const pctNum=c=>{const p=bustChance(c)*100;return p<10?p.toFixed(p<1?2:1).replace(/\.?0+$/,''):String(Math.round(p))};
+// fixed keeps the decimal places (7.0, not 7): while the odds fall the number must not change width from one tick to the next
+const pctNum=(c,fixed)=>{const p=bustChance(c)*100;if(p>=10)return String(Math.round(p));const t=p.toFixed(p<1?2:1);return fixed?t:t.replace(/\.?0+$/,'')};
 const pct=c=>pctNum(c)+'%';
 // the middle number swells from small to extra large as the odds climb toward 10%
 const swell=c=>Math.pow(Math.min(1,bustChance(c)/0.10),0.7);
@@ -688,7 +689,7 @@ function cancelEnding(){S.ending=false;clearTimeout(S.timer);document.getElement
 // the middle number repainted in place while its odds fall: no re-render, so nothing restarts its entrance five times a second
 function paintOdds(){
   const el=hub.querySelector('.readout');if(!el||S.phase!=='tap'||S.mode!=='ffa')return;
-  el.firstChild.nodeValue=pctNum(S.count+1);
+  el.firstChild.nodeValue=pctNum(S.count+1,true);
   el.style.setProperty('--s',swell(S.count+1).toFixed(3));
   if(S.fall&&!el.querySelector('.arrow')){el.classList.add('falling');el.querySelector('i')?.insertAdjacentHTML('beforeend',FALL_ARROW)} // also after a resize redrew the middle
 }
