@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#17442c">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 <title>Tap App</title>
+<meta name="claude:search" content="Tap App is a push-your-luck party game for a phone laid flat in the middle of the table. Each player plants a coloured disc with their own pointing hand and taps it to score while the chance of busting climbs. Bold flat colours, big rounded numerals, ten rounds.">
 <link rel="preload" href="fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <style>@font-face{font-family:'Fredoka';font-style:normal;font-weight:300 700;font-display:block;src:url(fonts/fredoka.woff2) format('woff2')}</style>
 <style>
@@ -172,7 +173,9 @@ button:focus-visible{outline:2px solid var(--fg);outline-offset:3px}
 .rowb[data-id]{cursor:pointer}
 .chip{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--on);background:var(--d);box-shadow:inset 0 0 0 1px rgba(128,128,128,.5);box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 30%,transparent)}
 .rowb .name{font:var(--wt) 19px/1.1 var(--text);text-align:left}
-.rowb .gain{font:var(--wt) 19px/1 var(--text);opacity:.6;text-align:right}
+.rowb .gain{font:var(--wt) 19px/1 var(--text);display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.rowb .gain i{font-style:normal;opacity:.6}
+.rowb .gain .top{font:var(--wt) 12px/1 var(--text);letter-spacing:.1em;text-transform:uppercase;background:var(--now-ground);color:var(--now-fg);padding:7px 10px 6px 11px;border-radius:999px;white-space:nowrap} /* the round prize */
 .rowb .gain.b{opacity:1;font-size:12px;letter-spacing:.1em;text-transform:uppercase;background:var(--bust-ground);color:var(--bust-fg);padding:7px 10px 6px 11px;border-radius:999px}
 .rowb .total{font:var(--wd) clamp(40px,min(22vmin,calc(52vh/var(--n,4))),170px)/.9 var(--display);letter-spacing:-.03em;min-width:1.2em;text-align:right}
 .board.final .total{font-size:clamp(30px,min(10vmin,calc(32vh/var(--n,4))),72px)}
@@ -355,6 +358,7 @@ function applyWay(id,save){
         <li><b>Watch the odds.</b><span>The number in the middle is the chance the next tap busts. It starts tiny and climbs with every tap, at a different pace each round.</span></li>
         <li><b>Bank or bust.</b><span>Bust and you get zero for the round and sit out the rest of it while everyone else keeps going.</span></li>
         <li><b>Bonus taps.</b><span>Now and then a tag drops in with a number on it: the next tap is worth that many points instead of one. Same bust odds as any other tap.</span></li>
+        <li><b>Win the round.</b><span>Each round opens with a prize on screen. Whoever banks the most taps that round takes it on top. Tie for the lead and you each get it.</span></li>
         <li><b>Quiet ends it.</b><span>If nobody taps for 5 seconds, a 3-2-1 runs. Tap to keep going, or let it finish and everyone banks.</span></li>
         <li><b>Win.</b><span>Most points after 10 rounds.</span></li>
       </ol>
@@ -383,13 +387,18 @@ const stage=document.getElementById('stage'), hub=document.getElementById('hub')
 const S={phase:'lobby',mode:'ffa',bustEnds:false,zones:[],round:0,count:0,low:0,high:0,bust:0,width:0,timer:null,idle:null,ending:false,base:0,step:0};
 let sheetKey='';
 const IDLE_MS=5000; // free-for-all: silence this long starts the end-of-round countdown
-const GOAD_MS=3800, GOAD_P=0.5, GOAD_MAX=2, GOAD_HOLD=3200; // free-for-all: the bonus is a goad for a table that has gone quiet and is about to let
+const GOAD_MS=3800, GOAD_P=0.8, GOAD_MAX=6, GOAD_HOLD=3200; // free-for-all: the bonus is a goad for a table that has gone quiet and is about to let
 // the round run out. It shows late in the silence (GOAD_MS of IDLE_MS), at most GOAD_MAX per round, and holds the countdown off for GOAD_HOLD
 const GOAD_VALUES=[2,3,3,4,4,5]; // what a bonus tap can be worth: never more than 5
 // the bonus sticker's shape: a 16-point price burst
 const BURST='<svg class="burst" viewBox="-50 -50 100 100" aria-hidden="true"><polygon points="'+Array.from({length:32},(_,i)=>{const r=i%2?41.5:50,a=i*Math.PI/16;return (r*Math.cos(a)).toFixed(1)+','+(r*Math.sin(a)).toFixed(1)}).join(' ')+'"/></svg>';
 
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+// what each player takes from the round in progress. Free For All adds the round prize for the top score (a tie: each takes it)
+function roundPoints(){
+  const ffa=S.mode==='ffa', pts=z=>z.bust||z.sat?0:(ffa?z.taps+z.bonus:1), best=ffa?Math.max(0,...S.zones.map(pts)):0;
+  return S.zones.map(z=>{const top=best>0&&pts(z)===best;return {z,pts:pts(z),top,prize:top?S.prize||0:0}});
+}
 const cx=()=>stage.clientWidth/2, cy=()=>stage.clientHeight/2;
 const active=()=>S.zones.filter(z=>!z.sat);
 
@@ -529,7 +538,8 @@ function renderHub(){
     setHub('');
     if(!document.getElementById('count')){
       const ov=document.createElement('div');ov.id='count';
-      ov.innerHTML=`<div class="eyebrow">Bust ${S.low}+ · get a hand ready</div><div id="cd">3</div>`;
+      ov.innerHTML=ffa?`<div class="eyebrow">Round ${S.round} · top score wins</div><div id="cd">+${S.prize}</div>`
+        :`<div class="eyebrow">Bust ${S.low}+ · get a hand ready</div><div id="cd">3</div>`;
       stage.appendChild(ov);
     }
   }else if(S.phase==='tap'&&ffa){
@@ -544,13 +554,13 @@ function renderHub(){
     setHub('');
   }else if(S.phase==='result'){
     // between rounds: the table's pair turned inside out. running totals, very large; this round's gain (or the bust) rides along small. ordered by total.
-    const rows=[...S.zones].map(z=>({z,pts:z.bust?0:(ffa?z.taps+z.bonus:1)})).map(r=>({...r,total:r.z.score+r.pts}))
+    const rows=roundPoints().map(r=>({...r,total:r.z.score+r.pts+r.prize}))
       .sort((a,b)=>(b.total-a.total)||(b.pts-a.pts));
     setHub(`<div class="col">
       <div class="eyebrow">Round ${S.round} of ${MAX_ROUNDS}</div>
-      <div class="board" style="--n:${rows.length}">${rows.map(({z,pts,total})=>`<div class="rowb"${ffa?'':` data-id="${z.id}"`}>
+      <div class="board" style="--n:${rows.length}">${rows.map(({z,pts,total,prize})=>`<div class="rowb"${ffa?'':` data-id="${z.id}"`}>
         <span class="chip" style="--d:${P(z).bg};--on:${P(z).ink}">${handSVG(z.ci)}</span><span class="name">${P(z).name}</span>
-        <span class="gain${z.bust?' b':''}">${z.bust?'Bust':'+'+pts}</span>
+        <span class="gain${z.bust?' b':''}${prize?' t':''}">${z.bust?'Bust':`<i>+${pts}</i>`+(prize?`<b class="top">Top +${prize}</b>`:'')}</span>
         <span class="total">${total}</span></div>`).join('')}</div>
       ${ffa?'':'<div class="line">Tap a name to flip anyone who showed zero fingers.</div>'}
       <button id="next">${S.round>=MAX_ROUNDS?'Final scores':'Next round'}</button>
@@ -568,7 +578,7 @@ function renderHub(){
       <button id="newtable">New game</button>
     </div>`,{key:'final',ground:solo?P(w).bg:'var(--pause-ground)',fg:solo?P(w).ink:'var(--pause-fg)',ox:solo?w.x+'px':'50%',oy:solo?w.y+'px':'50%'});
   }
-  corner.textContent=S.round&&S.phase!=='final'?`Round ${Math.min(S.round,MAX_ROUNDS)}/${MAX_ROUNDS}`:'';
+  corner.textContent=S.round&&S.phase!=='final'?`Round ${Math.min(S.round,MAX_ROUNDS)}/${MAX_ROUNDS}`+(ffa&&S.phase==='tap'?` · Top +${S.prize}`:''):'';
 }
 // keep=true (a resize) redraws without tearing down a countdown that is mid-tick
 function render(keep){
@@ -582,8 +592,19 @@ function startRound(){
   S.round++;S.count=0;
   for(const z of S.zones){z.taps=0;z.bonus=0;z.went=false;z.bust=false}
   clearTimeout(S.timer);clearTimeout(S.idle);S.ending=false;clearGoad();S.goads=0;
-  if(S.mode==='ffa'){dealRamp();S.phase='tap';render();armIdle();return}
+  if(S.mode==='ffa'){dealRamp();S.prize=rnd(3,6);countIn();return}
   dealRange();preRoll();
+}
+/* free for all: the round's prize for the top score fills the screen, then a 3-2-1, then tapping opens */
+function countIn(){
+  S.phase='count';render();
+  let c=3;const tick=()=>{
+    const el=document.getElementById('cd');if(!el)return;
+    if(c===0){S.phase='tap';render();armIdle();return}
+    el.textContent=c;el.style.animation='none';void el.offsetWidth;el.style.animation='';
+    if(navigator.vibrate)navigator.vibrate(30);
+    c--;S.timer=setTimeout(tick,850)};
+  S.timer=setTimeout(tick,1900);
 }
 /* hands mode: show the bust line, then the 3-2-1, then open tapping */
 function preRoll(){
@@ -675,14 +696,17 @@ function pauseGame(){
 }
 function resumeGame(){
   const ph=S.paused;S.paused=null;pauseEl.hidden=true;
-  if(ph==='range'||ph==='count')preRoll();          // replay the line + 3-2-1 so nobody's caught off guard
+  if(ph==='count'&&S.mode==='ffa')countIn();          // show the prize and count in again
+  else if(ph==='range'||ph==='count')preRoll();          // replay the line + 3-2-1 so nobody's caught off guard
   else if(ph==='tap'&&S.mode==='ffa')armIdle();
 }
 function endGame(){
   const ph=S.paused||S.phase; // the phase we were in when pause was hit
   S.paused=null;pauseEl.hidden=true;
   // bank the round in progress (or the finished-but-unbanked one) so nobody loses taps to an early finish
-  if(['tap','result'].includes(ph))for(const z of S.zones)if(!z.bust)z.score+=S.mode==='ffa'?z.taps+z.bonus:(ph==='result'?1:0);
+  // (a round cut short banks its taps but pays no prize: nobody won it)
+  if(ph==='result')for(const {z,pts,prize} of roundPoints())z.score+=pts+prize;
+  else if(ph==='tap'&&S.mode==='ffa')for(const z of S.zones)if(!z.bust)z.score+=z.taps+z.bonus;
   for(const z of S.zones){z.sat=false;z.taps=0;z.bust=false}
   S.phase='final';render();
 }
@@ -757,8 +781,8 @@ function explode(z,done,quick){
   requestAnimationFrame(frame);
 }
 function nextRound(){
-  for(const z of S.zones){
-    if(!z.sat&&!z.bust)z.score+=S.mode==='ffa'?z.taps+z.bonus:1; // hands: survive = 1 point; free for all: bank your taps
+  for(const {z,pts,prize} of roundPoints()){
+    z.score+=pts+prize; // hands: survive = 1 point; free for all: bank your taps, plus the prize for the round's top score
     z.sat=false; // a bust is just a zero round, nobody sits out
   }
   if(S.round>=MAX_ROUNDS){S.phase='final';render();return}
