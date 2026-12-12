@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#17442c">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);box-sizing:border-box}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 <title>Tap App</title>
-<meta name="claude:search" content="Tap App is a push-your-luck party game for a phone laid flat in the middle of the table. Each player plants a coloured disc with their own pointing hand and taps it to score while the chance of busting climbs. Bold flat colours, big rounded numerals, ten rounds.">
+<meta name="claude:search" content="Tap App is a push-your-luck party game for a phone laid flat in the middle of the table. Each player plants a coloured disc with their own pointing hand and taps it to score while the chance of busting climbs. Bold flat colours, big rounded numerals, five rounds.">
 <link rel="preload" href="fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <style>@font-face{font-family:'Fredoka';font-style:normal;font-weight:300 700;font-display:block;src:url(fonts/fredoka.woff2) format('woff2')}</style>
 <style>
@@ -373,7 +373,7 @@ function applyWay(id,save){
         <li><b>Bonus taps.</b><span>Now and then a tag drops in with a number on it: the next tap is worth that many points instead of one. Same bust odds as any other tap.</span></li>
         <li><b>Win the round.</b><span>Each round opens with a prize on screen. Whoever banks the most points that round takes it on top. Tie for the lead and nobody gets it.</span></li>
         <li><b>Quiet ends it.</b><span>If nobody taps for 5 seconds, a 3-2-1 runs. Tap to keep going, or let it finish and everyone banks.</span></li>
-        <li><b>Win.</b><span>Most points after 10 rounds.</span></li>
+        <li><b>Win.</b><span>Most points after 5 rounds.</span></li>
       </ol>
       <p class="hint">Settings can make a bust end the round for everyone instead. They can also switch on falling odds: now and then, when the table goes quiet, the number starts to drop, and keeps dropping until someone taps.</p>
       <div class="group">
@@ -385,7 +385,7 @@ function applyWay(id,save){
         <li><b>3, 2, 1, fingers!</b><span>Everyone throws one hand, 0 to 5 fingers, at once.</span></li>
         <li><b>Count up.</b><span>Lowest hand goes first: tap your spot once per finger. Then the next lowest keeps the count going, and so on.</span></li>
         <li><b>Bust.</b><span>If one of your taps busts, you get nothing this round. Same for everyone who hadn't gone yet.</span></li>
-        <li><b>Score.</b><span>Everyone who survives the round gets a point. Most points after 10 rounds wins.</span></li>
+        <li><b>Score.</b><span>Everyone who survives the round gets a point. Most points after 5 rounds wins.</span></li>
       </ol>
       <p class="hint">Showed zero fingers? You don't tap. If you get marked as a bust by mistake, tap your name on the score sheet to flip it.</p>
       <button id="closeRules">Got it</button>
@@ -395,7 +395,7 @@ function applyWay(id,save){
 
 <script>
 const R=105; // tap hit radius px, wider than the disc so a slightly-off finger still counts
-const MAX_ROUNDS=10;
+const MAX_ROUNDS=5;
 const stage=document.getElementById('stage'), hub=document.getElementById('hub'), corner=document.getElementById('corner');
 const S={phase:'lobby',mode:'ffa',bustEnds:false,falls:false,cool:0,fallen:0,zones:[],round:0,count:0,low:0,high:0,bust:0,width:0,timer:null,idle:null,ending:false,base:0,step:0};
 let sheetKey='';
