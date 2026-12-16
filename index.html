@@ -358,7 +358,7 @@ function applyWay(id,save){
       <ol class="steps">
         <li><b>Set the table.</b><span>Lay the phone flat in the middle. Everyone touches the screen once, anywhere they like. That spot is theirs.</span></li>
         <li><b>Tap whenever you like.</b><span>No turns, no order. Each tap you land is a point.</span></li>
-        <li><b>Watch the odds.</b><span>The number in the middle is the chance the next tap busts. It starts tiny and stays at 1% or less for the first couple of seconds, then climbs with every tap, at a different pace each round.</span></li>
+        <li><b>Watch the odds.</b><span>The number in the middle is the chance the next tap busts. It starts tiny and stays at 1% or less for the first second or so, then climbs with every tap, at a different pace each round.</span></li>
         <li><b>Bank or bust.</b><span>Bust and you get zero for the round and sit out the rest of it while everyone else keeps going.</span></li>
         <li><b>Bonus taps.</b><span>Now and then a tag drops in with a number on it: the next tap is worth that many points instead of one. Same bust odds as any other tap.</span></li>
         <li><b>Win the round.</b><span>Each round opens with a prize on screen. Whoever banks the most points that round takes it on top. Tie for the lead and nobody gets it.</span></li>
@@ -404,7 +404,7 @@ const CAP_P=0.9; // hard ceiling: no tap is ever a sure bust
 // no safe zone, just a ramp. Every round opens soft: for SOFT_MS after tapping opens the odds only creep (SOFT_STEP a tap) and
 // no tap is rolled above SOFT_CAP, so the opening scramble is not where people bust. Then the round's own ramp takes over,
 // as gentle or as steep as it was dealt.
-const SOFT_MS=2500, SOFT_CAP=0.01, SOFT_STEP=0.0002; // 2.5 s; 1%; +0.02 pt a tap
+const SOFT_MS=1250, SOFT_CAP=0.01, SOFT_STEP=0.0002; // 1.25 s; 1%; +0.02 pt a tap
 function dealRamp(){S.bust=0;S.base=rnd(1,2)/1000;S.step=rnd(1,5)/1000;S.soft=0;S.softUntil=0;S.softLeft=0;S.cool=0;S.fallen=0} // 0.1–0.2% start; after the soft start, +0.1–0.5 pt per tap
 // the ramp for the tap that brings the count to c. S.soft is how many taps of this round were made inside the soft start (always
 // its first taps): those only crept, the ones after each add the round's full step. The first tap after the soft start is still
