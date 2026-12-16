@@ -361,11 +361,12 @@ function applyWay(id,save){
         <li><b>Watch the odds.</b><span>The number in the middle is the chance the next tap busts. It starts tiny and stays at 1% or less for the first second or so, then climbs with every tap, at a different pace each round.</span></li>
         <li><b>Bank or bust.</b><span>Bust and you get zero for the round and sit out the rest of it while everyone else keeps going.</span></li>
         <li><b>Bonus taps.</b><span>Now and then a tag drops in with a number on it: the next tap is worth that many points instead of one. Same bust odds as any other tap.</span></li>
+        <li><b>Falling odds.</b><span>Now and then, when the table goes quiet, the number in the middle starts to drop. It keeps dropping until someone taps, then climbs again from there.</span></li>
         <li><b>Win the round.</b><span>Each round opens with a prize on screen. Whoever banks the most points that round takes it on top. Tie for the lead and nobody gets it.</span></li>
         <li><b>Quiet ends it.</b><span>If nobody taps for 5 seconds, a 3-2-1 runs. Tap to keep going, or let it finish and everyone banks.</span></li>
         <li><b>Win.</b><span>Most points after 5 rounds.</span></li>
       </ol>
-      <p class="hint">Settings can make a bust end the round for everyone instead. They can also switch on falling odds: now and then, when the table goes quiet, the number starts to drop, and keeps dropping until someone taps.</p>
+      <p class="hint">Settings can make a bust end the round for everyone instead, and can switch falling odds off.</p>
       <button id="closeRules">Got it</button>
     </div>
   </div>
@@ -375,13 +376,13 @@ function applyWay(id,save){
 const R=105; // tap hit radius px, wider than the disc so a slightly-off finger still counts
 const MAX_ROUNDS=5;
 const stage=document.getElementById('stage'), hub=document.getElementById('hub'), corner=document.getElementById('corner');
-const S={phase:'lobby',bustEnds:false,falls:false,cool:0,fallen:0,zones:[],round:0,count:0,bust:0,timer:null,idle:null,ending:false,base:0,step:0};
+const S={phase:'lobby',bustEnds:false,falls:true,cool:0,fallen:0,zones:[],round:0,count:0,bust:0,timer:null,idle:null,ending:false,base:0,step:0};
 let sheetKey='';
 const IDLE_MS=5000; // silence this long starts the end-of-round countdown
 const GOAD_MS=3800, GOAD_P=0.8, GOAD_MAX=6, GOAD_HOLD=3200; // the bonus is a goad for a table that has gone quiet and is about to let
 // the round run out. It shows late in the silence (GOAD_MS of IDLE_MS), at most GOAD_MAX per round, and holds the countdown off for GOAD_HOLD
 const GOAD_VALUES=[2,3,3,4,4,5]; // what a bonus tap can be worth: never more than 5
-// falling odds (a setting, off by default): the other dare for a table that has gone quiet. Sometimes, FALL_MS into a silence,
+// falling odds (a setting, on by default): the other dare for a table that has gone quiet. Sometimes, FALL_MS into a silence,
 // the bust chance starts to fall and keeps falling until someone taps; the next taps climb again from wherever it got to.
 const FALL_MS=3000, FALL_P=0.35, FALL_MAX=2, FALL_HOLD=3500; // when in the silence, how likely, how many a round, and how long it holds the countdown off
 const FALL_FROM=0.02, FALL_HALF=3000, FALL_TICK=200;         // only from 2% up (below that there is nothing to see); halves every 3 s, repainted five times a second
