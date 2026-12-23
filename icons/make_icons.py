@@ -1,9 +1,9 @@
-# Home-screen icons: a player's disc on the table with the Glove pointing down at it, drawn from the game's own hand
-# art and its default colours (index.html), then rendered to PNG.
+# Home-screen icons: a player's disc on the table with the Glove pointing across it, the way a printer's manicule
+# points, drawn from the game's own hand art and its default colours (index.html), then rendered to PNG.
 #
 #     python3 icons/make_icons.py        (needs Playwright; set CHROME to a Chrome or Chromium binary if it has none of its own)
 #
-# icon-512, icon-192 and apple-touch-icon fill the square with the disc. icon-maskable-512 is the same picture with
+# icon-512, icon-192 and apple-touch-icon show the disc large. icon-maskable-512 is the same picture with more
 # room around it: launchers cut that one to their own shape, and only the middle 80% is sure to survive.
 import asyncio, base64, os, pathlib, re
 from playwright.async_api import async_playwright
@@ -15,15 +15,16 @@ glove = re.search(r"\{name:'Glove',svg:`(.*?)`\}", page_src, re.S).group(1)
 glove = glove.replace('class="c"', 'fill="%s"' % DISC).replace('class="l"', 'fill="none" stroke="%s" stroke-width="4" stroke-linecap="round"' % DISC)
 
 def icon(disc_r):
-    hand_h = disc_r * 2 * 104 / 150                      # the hand is as tall in its disc as it is in the game
-    w = hand_h * 100 / 150
-    x = 256 - w / 2 - w * 0.035                          # the thumb sticks out to the right: sit the hand a touch left so it looks centred
+    # The art points down. Upright like that it shrinks to a T at home-screen size, so it is turned on its side:
+    # 278 degrees points it to the right and a little down, thumb on top, and it still reads as a hand when tiny.
+    s = disc_r * 2 * 0.72 / 150                          # it reaches 72% of the way across its disc, a touch longer than in the game
+    cx, cy = 256 + disc_r * 0.0366, 256 + disc_r * 0.0868  # turned, the hand's outline sits up and left of the point it turns about: this puts it back in the middle
     return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
 <rect width="512" height="512" fill="{TABLE}"/>
 <circle cx="256" cy="256" r="{disc_r}" fill="{DISC}"/>
-<svg x="{x:.2f}" y="{256 - hand_h / 2:.2f}" width="{w:.2f}" height="{hand_h:.2f}" viewBox="0 0 100 150" overflow="visible" fill="{TABLE}">{glove}</svg>
+<g fill="{TABLE}" transform="translate({cx:.1f} {cy:.1f}) rotate(278) scale({s:.4f}) translate(-50 -75)">{glove}</g>
 </svg>'''
-FULL, PADDED = icon(206), icon(172)                     # 172: well inside the 205 px circle that every launcher shape keeps
+FULL, PADDED = icon(194), icon(170)                     # 170: well inside the 205 px circle that every launcher shape keeps
 (OUT / 'icon.svg').write_text(FULL)
 
 async def main():
