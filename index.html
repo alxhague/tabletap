@@ -38,7 +38,7 @@
   color-scheme:dark;
 }
 html{background:var(--t-ground)}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none} /* no pull-to-refresh: a drag down on the score sheet or the rules must never reload the table */
 body{margin:0;background:var(--t-ground);color:var(--fg);font-family:var(--text);font-weight:var(--wt);overflow:hidden;
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
   -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;
